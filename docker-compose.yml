@@ -1,0 +1,78 @@
+services:
+  # 1. The Core Engine (LLM Routing & Gateways)
+  hermes:
+    image: nousresearch/hermes-agent:latest
+    container_name: hermes
+    command: gateway run
+    environment:
+      - API_SERVER_ENABLED=true
+      - API_SERVER_HOST=0.0.0.0
+      - API_SERVER_KEY=${HERMES_BRIDGE_KEY:-hermes_secure_bridge_key_123}
+      # Set to false for production to prevent unauthorized API drain via Telegram/WhatsApp
+      - GATEWAY_ALLOW_ALL_USERS=false
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - hermes-data:/opt/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8642/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 2. The API Router (Required for UI stability and advanced features)
+  hermes-dashboard:
+    image: nousresearch/hermes-agent:latest
+    container_name: hermes-dashboard
+    command: dashboard --host 0.0.0.0 --insecure
+    environment:
+      - GATEWAY_HEALTH_URL=http://hermes:8642/health
+      - API_SERVER_KEY=${HERMES_BRIDGE_KEY:-hermes_secure_bridge_key_123}
+    depends_on:
+      hermes:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9119/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 3. Initialization Container (Fixes SvelteKit EACCES folder permissions automatically)
+  workspace-init:
+    image: busybox:latest
+    container_name: workspace-init
+    restart: "no" # Runs once and exits cleanly
+    command: sh -c "mkdir -p /home/workspace/.hermes && chown -R 1000:1000 /home/workspace/.hermes"
+    volumes:
+      - workspace-data:/home/workspace/.hermes
+
+  # 4. The Visual Command Center (SvelteKit UI)
+  hermes-workspace:
+    image: ghcr.io/outsourc-e/hermes-workspace:latest
+    container_name: hermes-workspace
+    environment:
+      - HERMES_API_URL=http://hermes:8642
+      - HERMES_DASHBOARD_URL=http://hermes-dashboard:9119
+      - CLAUDE_API_TOKEN=${HERMES_BRIDGE_KEY:-hermes_secure_bridge_key_123}
+      - CLAUDE_DASHBOARD_TOKEN=${HERMES_BRIDGE_KEY:-hermes_secure_bridge_key_123}
+      - CLAUDE_PASSWORD=${WORKSPACE_PASSWORD:-admin123}
+      - TRUST_PROXY=1
+      - COOKIE_SECURE=1 # Ensures HTTPS-only secure cookies
+    volumes:
+      - workspace-data:/home/workspace/.hermes
+    depends_on:
+      hermes:
+        condition: service_healthy
+      hermes-dashboard:
+        condition: service_healthy
+      workspace-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  hermes-data:
+  workspace-data:
