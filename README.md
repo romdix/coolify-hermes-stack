@@ -31,9 +31,8 @@ Before clicking Deploy, navigate to the **Environment Variables** tab in Coolify
 
 ### Setting up the Domain
 1. In Coolify, go to the configuration for the `hermes-workspace` service.
-2. Add your custom domain (e.g., `https://hermes.youragency.com`).
-3. Ensure the port is mapped to `3000`.
-4. Click **Deploy / Restart**.
+2. Add your custom domain (e.g., `https://hermes.yourcompany.com`).
+3. Click **Deploy / Restart**. 
 
 *Note: You will see the `workspace-init` container show up as "Exited (0)". This is intentional. It runs once to set folder permissions and goes to sleep to save server resources.*
 
